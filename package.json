@@ -1,0 +1,11 @@
+{
+  "name": "filebatch-pro",
+  "version": "1.0.0",
+  "description": "文件批量重命名和管理工具",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": {
+    "express": "^5.2.1",
+    "multer": "^2.1.1"
+  }
+}

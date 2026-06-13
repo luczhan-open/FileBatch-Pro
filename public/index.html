@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FileBatch Pro - 文件批量重命名工具</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: linear-gradient(135deg, #ff6b6b 0%, #feca57 100%); min-height: 100vh; padding: 20px; }
+.container { max-width: 800px; margin: 0 auto; background: #fff; border-radius: 20px; padding: 30px; box-shadow: 0 20px 60px rgba(0,0,0,0.1); }
+header { text-align: center; margin-bottom: 20px; }
+header h1 { font-size: 28px; color: #333; }
+.subtitle { color: #888; font-size: 14px; margin-top: 4px; }
+.upload-zone { border: 3px dashed #ddd; border-radius: 12px; padding: 30px; text-align: center; cursor: pointer; background: #fafafa; }
+.upload-zone:hover { border-color: #ff6b6b; background: #fff5f5; }
+.upload-zone p { color: #555; }
+.controls { margin-top: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; background: #fff5f5; padding: 20px; border-radius: 12px; }
+.controls .full { grid-column: 1 / -1; }
+.controls label { font-size: 13px; font-weight: 600; color: #555; display: block; margin-bottom: 4px; }
+.controls input, .controls select { width: 100%; padding: 8px 12px; border: 2px solid #e0e0e0; border-radius: 6px; font-size: 14px; }
+.controls input:focus { border-color: #ff6b6b; outline: none; }
+.btn { padding: 12px 24px; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; }
+.btn-primary { background: linear-gradient(135deg, #ff6b6b, #feca57); color: #fff; width: 100%; }
+.btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(255,107,107,0.3); }
+.btn-small { background: #ff6b6b; color: #fff; padding: 4px 12px; font-size: 12px; border-radius: 4px; }
+.btn-small:hover { background: #e05555; }
+.file-list { margin-top: 16px; border: 1px solid #eee; border-radius: 8px; overflow: hidden; }
+.file-row { display: flex; align-items: center; padding: 8px 12px; border-bottom: 1px solid #f0f0f0; font-size: 13px; }
+.file-row:nth-child(even) { background: #fafafa; }
+.file-row .name { flex: 1; color: #333; }
+.file-row .size { color: #888; margin: 0 12px; min-width: 60px; text-align: right; }
+.support { margin-top: 24px; padding: 16px; background: #fff5f5; border-radius: 10px; text-align: center; font-size: 13px; color: #666; }
+.support a { color: #ff6b6b; text-decoration: none; font-weight: 600; }
+.toast { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); padding: 12px 24px; border-radius: 8px; color: #fff; font-size: 14px; opacity: 0; transition: opacity 0.3s; pointer-events: none; background: #333; z-index: 1000; }
+.toast.show { opacity: 1; }
+.status-bar { display: flex; justify-content: space-between; align-items: center; margin: 8px 0; }
+.status-bar span { font-size: 13px; color: #888; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>📁 FileBatch Pro</h1>
+    <p class="subtitle">文件批量重命名 + 管理工具</p>
+  </header>
+
+  <div class="upload-zone" id="uploadZone">
+    <p style="font-size:36px;margin-bottom:8px;">📂</p>
+    <p>拖拽文件到此处上传，或点击选择</p>
+    <p style="color:#aaa;font-size:13px;margin-top:4px;">上传后在工作区进行批量重命名操作</p>
+    <input type="file" id="fileInput" multiple hidden>
+  </div>
+
+  <div class="controls">
+    <div>
+      <label>查找文字</label>
+      <input type="text" id="findText" placeholder="输入要查找的文字">
+    </div>
+    <div>
+      <label>替换为</label>
+      <input type="text" id="replaceText" placeholder="留空则删除">
+    </div>
+    <div>
+      <label>添加前缀</label>
+      <input type="text" id="prefixText" placeholder="如: project_">
+    </div>
+    <div>
+      <label>添加后缀</label>
+      <input type="text" id="suffixText" placeholder="如: _v1">
+    </div>
+    <div class="full">
+      <label>计数器模式 <span style="font-weight:400;color:#999;">（{n} 会被替换为序号）</span></label>
+      <input type="text" id="counterPattern" placeholder="如: photo_{n} 实际效果: photo_001, photo_002...">
+    </div>
+    <button id="renameBtn" class="btn btn-primary full">🚀 执行批量重命名</button>
+  </div>
+
+  <div class="status-bar">
+    <span id="fileCount">0 个文件</span>
+    <button id="refreshBtn" class="btn-small" onclick="loadFiles()">🔄 刷新</button>
+  </div>
+
+  <div class="file-list" id="fileList">
+    <div class="file-row" style="color:#aaa;justify-content:center;padding:20px;">上传文件后显示在此处</div>
+  </div>
+
+  <div class="support">
+    💙 如果这个工具有帮助，请考虑赞助支持：<br>
+    PayPal: <strong>bangbangfxxk@outlook.com</strong> (建议 $5)<br>
+    <a href="https://github.com/luczhan-open">⭐ GitHub</a>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+<script>
+const uploadZone = document.getElementById('uploadZone');
+const fileInput = document.getElementById('fileInput');
+const fileList = document.getElementById('fileList');
+const fileCount = document.getElementById('fileCount');
+const toast = document.getElementById('toast');
+
+function showToast(msg, err) { toast.textContent = msg; toast.style.background = err?'#e74c3c':'#333'; toast.classList.add('show'); setTimeout(()=>toast.classList.remove('show'),3000); }
+function formatSize(b) { if(b<1024) return b+'B'; if(b<1048576) return (b/1024).toFixed(1)+'KB'; return (b/1048576).toFixed(1)+'MB'; }
+
+uploadZone.addEventListener('click', () => fileInput.click());
+uploadZone.addEventListener('dragover', e => e.preventDefault());
+uploadZone.addEventListener('drop', async e => {
+  e.preventDefault();
+  const fd = new FormData();
+  Array.from(e.dataTransfer.files).forEach(f => fd.append('files', f));
+  fd.append('files', e.dataTransfer.files);
+  const resp = await fetch('/api/upload', { method:'POST', body:fd });
+  const data = await resp.json();
+  if(data.success) { showToast(`上传 ${data.count} 个文件`); loadFiles(); }
+});
+fileInput.addEventListener('change', async () => {
+  const fd = new FormData();
+  Array.from(fileInput.files).forEach(f => fd.append('files', f));
+  const resp = await fetch('/api/upload', { method:'POST', body:fd });
+  const data = await resp.json();
+  await loadFiles();
+  showToast(`上传 ${data.count} 个文件`);
+  fileInput.value = '';
+});
+
+async function loadFiles() {
+  const resp = await fetch('/api/files');
+  const data = await resp.json();
+  fileCount.textContent = `${data.files.length} 个文件`;
+  if(data.files.length === 0) {
+    fileList.innerHTML = '<div class="file-row" style="color:#aaa;justify-content:center;padding:20px;">暂无文件</div>';
+    return;
+  }
+  fileList.innerHTML = data.files.map(f => `
+    <div class="file-row">
+      <span class="name">${f.name}</span>
+      <span class="size">${formatSize(f.size)}</span>
+    </div>
+  `).join('');
+}
+loadFiles();
+
+document.getElementById('renameBtn').addEventListener('click', async () => {
+  const resp = await fetch('/api/rename', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      pattern: document.getElementById('findText').value,
+      replacement: document.getElementById('replaceText').value,
+      prefix: document.getElementById('prefixText').value,
+      suffix: document.getElementById('suffixText').value,
+      counter: document.getElementById('counterPattern').value
+    })
+  });
+  const data = await resp.json();
+  showToast(`重命名完成: ${data.renamed} 个文件被修改`);
+  loadFiles();
+});
+</script>
+</body>
+</html>
